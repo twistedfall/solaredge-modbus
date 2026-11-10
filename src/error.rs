@@ -4,6 +4,13 @@ use std::fmt;
 pub enum Error {
 	/// The device reports that the requested register value or its scale factor is not implemented
 	NotImplemented,
+	/// The slot contains an unsupported SunSpec model
+	UnsupportedSlotModel(u16),
+	/// A model's register count does not match its supported layout
+	InvalidModelLength {
+		model_id: u16,
+		length: u16,
+	},
 	InvalidPhaseCountValue(u16),
 	Modbus(modbus::Error),
 	Io(std::io::Error),
@@ -15,6 +22,8 @@ impl fmt::Display for Error {
 	fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
 		match self {
 			Self::NotImplemented => write!(f, "Register value is not implemented"),
+			Self::UnsupportedSlotModel(model_id) => write!(f, "Unsupported slot model: {model_id}"),
+			Self::InvalidModelLength { model_id, length } => write!(f, "Invalid length {length} for model {model_id}"),
 			Self::Modbus(e) => write!(f, "Modbus error: {e}"),
 			Self::Io(e) => write!(f, "I/O error: {e}"),
 			Self::InvalidPhaseCountValue(val) => write!(f, "Invalid phase count value: {val}"),

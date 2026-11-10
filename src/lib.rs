@@ -23,7 +23,6 @@
 //! use solaredge_modbus::{TcpClient, discover_with_mdns};
 //! use std::time::Duration;
 //!
-//! # #[cfg(feature = "discover")]
 //! async fn run() -> Result<(), Box<dyn std::error::Error>> {
 //!    let hosts = discover_with_mdns(Duration::from_secs(3), 1).await?;
 //!    let host_info = hosts.into_iter().next().ok_or("No host found")?;
@@ -33,18 +32,41 @@
 //! }
 //! # }
 //! ```
+//!
+//! Meter slots can borrow the inverter's connection, allowing all measurements to use
+//! one Modbus TCP session:
+//!
+//! ```no_run
+//! use solaredge_modbus::{Slot, SlotNumber, TcpClient};
+//!
+//! # fn main() -> Result<(), solaredge_modbus::Error> {
+//! let mut inverter = TcpClient::new("192.168.1.100", 502, 1)?;
+//! for slot in SlotNumber::ALL {
+//!     match inverter.open_slot(slot)? {
+//!         Slot::Meter(mut meter) => println!("Meter power: {} W", meter.ac_power()?),
+//!         Slot::DerAc(mut der) => println!("DER power: {:?} W", der.ac_power()?),
+//!         Slot::Empty => {}
+//!     }
+//! }
+//! println!("Inverter power: {} W", inverter.ac_power()?);
+//! # Ok(())
+//! # }
+//! ```
 
 pub use der_ac::DerAcClient;
 pub use error::Error;
 pub use meter::MeterClient;
+pub use register::EnergyCounter;
 pub use slot::{Slot, SlotNumber};
 pub use tcp_client::TcpClient;
 
 pub mod der_ac;
 mod error;
 pub mod meter;
+mod register;
 pub mod slot;
 pub mod tcp_client;
+mod transport;
 #[cfg(feature = "discover")]
 pub use discover::{SolaredgeHostInfo, discover_with_mdns};
 #[cfg(feature = "discover")]

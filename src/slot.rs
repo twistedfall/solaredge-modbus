@@ -1,17 +1,15 @@
-use std::time::Duration;
-
 use modbus::{Client as _, tcp};
 
 use crate::der_ac::DerAcClient;
 use crate::error::Error;
 use crate::meter::MeterClient;
+use crate::transport::{Connection, connect};
 
-pub(crate) const SLOT1_BASE: u16 = 40121;
-pub(crate) const SLOT_SPACING: u16 = 174;
-/// Applied to connect, read, and write on the Modbus TCP socket so no call can block forever.
-pub(crate) const TCP_TIMEOUT: Duration = Duration::from_secs(3);
+const SLOT1_BASE: u16 = 40121;
+const SLOT_SPACING: u16 = 174;
 
-/// Each SolarEdge inverter has three meter slots, each of which may be empty.
+/// SolarEdge meter positions in register order. Enabled meters are packed into these
+/// positions; the numbers do not necessarily match the inverter's configured meter IDs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[repr(u8)]
 pub enum SlotNumber {
@@ -21,81 +19,119 @@ pub enum SlotNumber {
 }
 
 impl SlotNumber {
-	/// All possible [`SlotNumber`]s.  Useful for iterating.
+	/// All possible [`SlotNumber`]s, in register order
 	pub const ALL: [Self; 3] = [Self::One, Self::Two, Self::Three];
-
-	pub(crate) fn base(self) -> u16 {
-		SLOT1_BASE + (self as u16 - 1) * SLOT_SPACING
-	}
 }
 
-fn is_empty_slot_error(e: &modbus::Error) -> bool {
-	match e {
-		modbus::Error::Io(io_err) => io_err.kind() == std::io::ErrorKind::WouldBlock,
-		modbus::Error::Exception(_) => true,
-		_ => false,
-	}
-}
-
-/// Supported types of meter [`Slot`]s.  May be extended to add other types.
-pub enum Slot {
-	Meter(MeterClient),
-	DerAc(DerAcClient),
+/// A typed client for a populated meter slot, or an empty position
+///
+/// Use [`crate::TcpClient::open_slot`] to borrow an inverter's existing session.
+/// Once the slot client is dropped, that session can read the inverter or another slot.
+pub enum Slot<'a> {
+	Meter(MeterClient<'a>),
+	DerAc(DerAcClient<'a>),
 	Empty,
 }
 
-impl Slot {
-	/// Open a slot on an existing transport, reusing a connection established by the caller.
-	///
-	/// Useful when the caller already has an open Modbus TCP session (e.g. from `TcpClient`)
-	/// and wants to avoid closing and reopening the connection, which can cause SolarEdge
-	/// inverters to fail due to their single-session limitation.
-	pub fn open_on_transport(mut transport: tcp::Transport, slot: SlotNumber) -> Result<Self, Error> {
-		let base = slot.base();
+impl Slot<'static> {
+	/// Open a slot on a new connection. Prefer [`crate::TcpClient::open_slot`] when
+	/// polling inverter measurements and several slots on a single-session device.
+	pub fn open(address: &str, port: u16, device_id: u8, slot: SlotNumber) -> Result<Self, Error> {
+		Self::from_connection(Connection::Owned(connect(address, port, device_id)?), slot)
+	}
+}
 
-		let did = match transport.read_holding_registers(base, 1) {
-			Ok(regs) => regs[0],
-			Err(e) if is_empty_slot_error(&e) => return Ok(Slot::Empty),
-			Err(e) => return Err(Error::from(e)),
+impl<'a> Slot<'a> {
+	pub(crate) fn from_connection(mut connection: Connection<'a>, slot: SlotNumber) -> Result<Self, Error> {
+		let (base, header) = locate_slot(&mut connection, slot)?;
+		let Some([model_id, length]) = header else {
+			return Ok(Self::Empty);
 		};
-		match did {
+		match model_id {
+			0 | u16::MAX => Ok(Self::Empty),
 			1 => {
-				// Common block present; the meter model block header follows at offset 67.
-				let meter_did = match transport.read_holding_registers(base + 67, 1) {
-					Ok(regs) => regs[0],
-					Err(e) if is_empty_slot_error(&e) => return Ok(Slot::Empty),
-					Err(e) => return Err(Error::from(e)),
+				validate_length(model_id, length, 65)?;
+				let Some([meter_id, meter_length]) = read_header(&mut connection, base + 67)? else {
+					return Ok(Self::Empty);
 				};
-				if !(201..=204).contains(&meter_did) {
-					return Ok(Slot::Empty);
+				match meter_id {
+					0 | u16::MAX => return Ok(Self::Empty),
+					201..=204 => validate_length(meter_id, meter_length, 105)?,
+					_ => return Err(Error::UnsupportedSlotModel(meter_id)),
 				}
-				// Some inverters populate the SunSpec model header for unoccupied
-				// slots but leave data registers unresponsive. Verify a data register
-				// (C_Manufacturer at offset 2) actually responds before committing.
-				match transport.read_holding_registers(base + 2, 1) {
-					Ok(_) => Ok(Slot::Meter(MeterClient::from_transport(transport, base))),
-					Err(e) if is_empty_slot_error(&e) => Ok(Slot::Empty),
-					Err(e) => Err(Error::from(e)),
+				// Some devices expose headers for an unoccupied position. Confirm that
+				// its common block responds too, without hiding communication failures.
+				match connection.read_holding_registers(base + 2, 1) {
+					Ok(_) => Ok(Self::Meter(MeterClient::from_connection(connection, base, meter_id))),
+					Err(error) if is_empty_slot_error(&error) => Ok(Self::Empty),
+					Err(error) => Err(error.into()),
 				}
 			}
-			701 => Ok(Slot::DerAc(DerAcClient::from_transport(transport, base))),
-			_ => Ok(Slot::Empty),
+			701 => {
+				validate_length(model_id, length, 153)?;
+				Ok(Self::DerAc(DerAcClient::from_connection(connection, base)))
+			}
+			_ => Err(Error::UnsupportedSlotModel(model_id)),
 		}
 	}
+}
 
-	/// Open a slot by creating a new TCP connection.
-	pub fn open(address: &str, port: u16, device_id: u8, slot: SlotNumber) -> Result<Self, Error> {
-		let transport = tcp::Transport::new_with_cfg(
-			address,
-			tcp::Config {
-				tcp_port: port,
-				modbus_uid: device_id,
-				tcp_connect_timeout: Some(TCP_TIMEOUT),
-				tcp_read_timeout: Some(TCP_TIMEOUT),
-				tcp_write_timeout: Some(TCP_TIMEOUT),
-				..Default::default()
-			},
-		)?;
-		Self::open_on_transport(transport, slot)
+fn locate_slot(client: &mut tcp::Transport, slot: SlotNumber) -> Result<(u16, Option<[u16; 2]>), Error> {
+	let first_header = read_header(client, SLOT1_BASE)?;
+	let extension_size = match first_header {
+		// Synergy's model 160 precedes the meters. Its payload is 48 or 68
+		// registers, shifting every meter by 50 or 70 including the header.
+		Some([160, length @ (48 | 68)]) => length + 2,
+		Some([160, length]) => return Err(Error::InvalidModelLength { model_id: 160, length }),
+		_ => 0,
+	};
+	let base = SLOT1_BASE + extension_size + (slot as u16 - 1) * SLOT_SPACING;
+	let header = if base == SLOT1_BASE {
+		first_header
+	} else {
+		read_header(client, base)?
+	};
+	Ok((base, header))
+}
+
+fn read_header(client: &mut tcp::Transport, base: u16) -> Result<Option<[u16; 2]>, Error> {
+	match client.read_holding_registers(base, 2) {
+		Ok(registers) => Ok(Some([registers[0], registers[1]])),
+		Err(error) if is_empty_slot_error(&error) => Ok(None),
+		Err(error) => Err(error.into()),
+	}
+}
+
+fn validate_length(model_id: u16, length: u16, expected: u16) -> Result<(), Error> {
+	if length == expected {
+		Ok(())
+	} else {
+		Err(Error::InvalidModelLength { model_id, length })
+	}
+}
+
+fn is_empty_slot_error(error: &modbus::Error) -> bool {
+	// A timeout or a server failure does not prove that a slot is empty.
+	matches!(error, modbus::Error::Exception(modbus::ExceptionCode::IllegalDataAddress))
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn only_an_unmapped_address_means_an_empty_slot() {
+		assert!(is_empty_slot_error(&modbus::Error::Exception(
+			modbus::ExceptionCode::IllegalDataAddress
+		)));
+		assert!(!is_empty_slot_error(&modbus::Error::Exception(
+			modbus::ExceptionCode::SlaveOrServerFailure
+		)));
+		assert!(!is_empty_slot_error(&modbus::Error::Io(std::io::Error::from(
+			std::io::ErrorKind::TimedOut
+		))));
+		assert!(!is_empty_slot_error(&modbus::Error::Io(std::io::Error::from(
+			std::io::ErrorKind::WouldBlock
+		))));
 	}
 }

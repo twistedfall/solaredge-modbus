@@ -52,6 +52,31 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
+Meter slots can borrow the inverter's connection, allowing all measurements to use
+one Modbus TCP session:
+
+```rust
+use solaredge_modbus::{Slot, SlotNumber, TcpClient};
+
+fn main() -> Result<(), solaredge_modbus::Error> {
+    let mut inverter = TcpClient::new("192.168.1.100", 502, 1)?;
+    for slot in SlotNumber::ALL {
+        match inverter.open_slot(slot)? {
+            Slot::Meter(mut meter) => println!("Meter power: {} W", meter.ac_power()?),
+            Slot::DerAc(mut der) => println!("DER power: {:?} W", der.ac_power()?),
+            Slot::Empty => {}
+        }
+    }
+    println!("Inverter power: {} W", inverter.ac_power()?);
+    Ok(())
+}
+```
+
+Slot addresses account for two- and three-unit Synergy inverters. Slot numbers follow
+register order, which may differ from the configured meter IDs. Meter measurements
+return `Error::NotImplemented` for unavailable values or scale factors; optional DER
+measurements return `None`.
+
 ## License
 
 LGPL-3.0
