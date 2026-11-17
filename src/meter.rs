@@ -13,6 +13,8 @@ use crate::transport::Connection;
 ///
 /// Unavailable measurements or scale factors return [`Error::NotImplemented`].
 /// Energy getters return [`EnergyCounter`] to preserve the exact integer and scale.
+/// SolarEdge meters may report zero for an unsupported or invalid accumulator,
+/// including an unmeasured phase. A zero counter can also be a valid reading.
 ///
 /// [SunSpec model 203]: https://github.com/sunspec/models/blob/master/json/model_203.json
 /// [SunSpec Implementation Technical Note]: https://knowledge-center.solaredge.com/sites/kc/files/sunspec-implementation-technical-note.pdf
@@ -437,18 +439,30 @@ impl<'a> MeterClient<'a> {
 		MeterReg::M_Events.read(&mut *self.client, self.base)?.u32()
 	}
 
-	/// Read grid real power (W) and line-to-line voltage (V) in a single Modbus request.
+	/// Read total real power (W) and A–B line-to-line voltage (V)
 	///
-	/// Returns `(power, voltage)` where power is negative when exporting to the grid.
-	/// Returns [`Error::NotImplemented`] if the meter does not provide line-to-line voltage.
+	/// Returns `(power, voltage)` with the meter's reported power sign, which depends on its
+	/// configured role. For a grid import/export meter, negative power indicates export.
+	/// SolarEdge meters omit line-to-line voltage. Use [`Self::grid_power_and_voltage_ln`] on those meters.
 	pub fn grid_power_and_voltage(&mut self) -> Result<(f64, f64), Error> {
-		// Read M_AC_Voltage_AB through M_AC_Power_SF contiguously (offsets 79–89, 11 registers).
-		let val = self
-			.client
-			.read_holding_registers(self.base + MeterReg::M_AC_Voltage_AB.address(), 11)?;
-		let voltage_scale = val[3] as i16; // M_AC_Voltage_SF at offset 82
-		let power_scale = val[10] as i16; // M_AC_Power_SF at offset 89
-		Ok((val[6..7].i16()?.scaled(power_scale)?, val[0..1].i16()?.scaled(voltage_scale)?))
+		self.power_and_voltage(MeterReg::M_AC_Voltage_AB)
+	}
+
+	/// Read total real power (W) and average line-to-neutral voltage (V)
+	///
+	/// Returns `(power, voltage)` with the same power sign as [`Self::grid_power_and_voltage`].
+	pub fn grid_power_and_voltage_ln(&mut self) -> Result<(f64, f64), Error> {
+		self.power_and_voltage(MeterReg::M_AC_Voltage_LN)
+	}
+
+	fn power_and_voltage(&mut self, voltage: MeterReg) -> Result<(f64, f64), Error> {
+		let start = voltage.address();
+		let end = MeterReg::M_AC_Power_SF.address();
+		let val = self.client.read_holding_registers(self.base + start, end - start + 1)?;
+		let voltage_scale = val[usize::from(MeterReg::M_AC_Voltage_SF.address() - start)] as i16;
+		let power_scale = val[usize::from(end - start)] as i16;
+		let power = val[usize::from(MeterReg::M_AC_Power.address() - start)..].i16()?;
+		Ok((power.scaled(power_scale)?, val.i16()?.scaled(voltage_scale)?))
 	}
 
 	pub(crate) fn from_connection(client: Connection<'a>, base: u16, model_id: u16) -> Self {

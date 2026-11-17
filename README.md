@@ -77,6 +77,9 @@ register order, which may differ from the configured meter IDs. Meter measuremen
 return `Error::NotImplemented` for unavailable values or scale factors; optional DER
 measurements return `None`.
 
+A meter energy counter that reads zero can represent either a valid zero reading
+or an unsupported or invalid accumulator.
+
 ## License
 
 LGPL-3.0

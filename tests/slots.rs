@@ -252,6 +252,16 @@ fn combined_grid_read_checks_measurements_and_scales() {
 }
 
 #[test]
+fn combined_grid_read_uses_line_to_neutral_voltage_when_line_to_line_is_unavailable() {
+	let (mut client, server) = meter_client(vec![(
+		40195,
+		vec![2300, 0, 0, 0, 0x8000, 0x8000, 0x8000, 0x8000, 0xffff, 0, 0, 123, 0, 0, 0, 2],
+	)]);
+	assert_eq!(client.grid_power_and_voltage_ln().unwrap(), (12300.0, 230.0));
+	server.join().unwrap();
+}
+
+#[test]
 fn events_do_not_overlap_the_next_slot() {
 	for (slot, base) in [(SlotNumber::One, 40121), (SlotNumber::Two, 40295), (SlotNumber::Three, 40469)] {
 		let mut script = vec![(40121, vec![1, 65])];
