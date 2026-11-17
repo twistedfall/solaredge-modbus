@@ -61,7 +61,7 @@ impl<'a> DerAcClient<'a> {
 
 	/// Manufacturer alarm text (up to 64 characters), valid when bit 16 of [`Self::alarms`] is set
 	pub fn alarm_info(&mut self) -> Result<String, Error> {
-		Ok(DerAcReg::MnAlrmInfo.read(&mut *self.client, self.base)?.string())
+		DerAcReg::MnAlrmInfo.read(&mut *self.client, self.base)?.string()
 	}
 
 	// --- AC totals ---

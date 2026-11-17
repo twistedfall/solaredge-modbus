@@ -40,7 +40,7 @@ impl TcpClient {
 
 	/// Value = "SunS" (0x53756e53). Uniquely identifies this as a SunSpec MODBUS Map
 	pub fn spec_id(&mut self) -> Result<String, Error> {
-		Ok(SunspecReg::C_SunSpec_ID.read(&mut self.client, 0)?.string())
+		SunspecReg::C_SunSpec_ID.read(&mut self.client, 0)?.string()
 	}
 
 	/// Value = 0x0001. Uniquely identifies this as a SunSpec Common Model Block
@@ -50,22 +50,22 @@ impl TcpClient {
 
 	/// Value Registered with SunSpec = "SolarEdge "
 	pub fn manufacturer(&mut self) -> Result<String, Error> {
-		Ok(SunspecReg::C_Manufacturer.read(&mut self.client, 0)?.string())
+		SunspecReg::C_Manufacturer.read(&mut self.client, 0)?.string()
 	}
 
 	/// SolarEdge Specific Value
 	pub fn model(&mut self) -> Result<String, Error> {
-		Ok(SunspecReg::C_Model.read(&mut self.client, 0)?.string())
+		SunspecReg::C_Model.read(&mut self.client, 0)?.string()
 	}
 
 	/// SolarEdge Specific Value
 	pub fn version(&mut self) -> Result<String, Error> {
-		Ok(SunspecReg::C_Version.read(&mut self.client, 0)?.string())
+		SunspecReg::C_Version.read(&mut self.client, 0)?.string()
 	}
 
 	/// SolarEdge Unique Value
 	pub fn serial_number(&mut self) -> Result<String, Error> {
-		Ok(SunspecReg::C_SerialNumber.read(&mut self.client, 0)?.string())
+		SunspecReg::C_SerialNumber.read(&mut self.client, 0)?.string()
 	}
 
 	/// MODBUS Unit ID

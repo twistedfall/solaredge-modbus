@@ -44,7 +44,7 @@ pub trait Register {
 }
 
 pub trait RegisterResponse {
-	fn string(&self) -> String;
+	fn string(&self) -> Result<String, Error>;
 	fn u16(&self) -> Result<u16, Error>;
 	fn i16(&self) -> Result<i16, Error>;
 	fn u32(&self) -> Result<u32, Error>;
@@ -53,13 +53,12 @@ pub trait RegisterResponse {
 }
 
 impl RegisterResponse for [u16] {
-	fn string(&self) -> String {
-		self
-			.iter()
-			.flat_map(|s| s.to_be_bytes())
-			.take_while(|&b| b != 0)
-			.map(char::from)
-			.collect()
+	fn string(&self) -> Result<String, Error> {
+		if self.iter().all(|&word| word == 0) {
+			return Err(Error::NotImplemented);
+		}
+		let bytes = self.iter().flat_map(|s| s.to_be_bytes()).take_while(|&b| b != 0).collect();
+		String::from_utf8(bytes).map_err(|error| Error::InvalidString(error.utf8_error()))
 	}
 
 	fn u16(&self) -> Result<u16, Error> {
@@ -159,6 +158,16 @@ impl EnergyCounter {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn strings_decode_utf8_and_distinguish_empty_from_unavailable() {
+		assert_eq!([0x41c3, 0xa900, 0xffff].string().unwrap(), "Aé");
+		assert_eq!([0xe4b8, 0xad00].string().unwrap(), "中");
+		assert_eq!([0x5375, 0x6e53].string().unwrap(), "SunS");
+		assert_eq!([0x0080, 0].string().unwrap(), "");
+		assert!(matches!([0, 0].string(), Err(Error::NotImplemented)));
+		assert!(matches!([0xff00].string(), Err(Error::InvalidString(_))));
+	}
 
 	#[test]
 	fn numeric_decoding_rejects_only_the_type_specific_sentinel() {

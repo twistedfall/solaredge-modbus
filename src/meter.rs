@@ -30,27 +30,27 @@ impl<'a> MeterClient<'a> {
 
 	/// Meter manufacturer registered with SunSpec (32 characters)
 	pub fn manufacturer(&mut self) -> Result<String, Error> {
-		Ok(MeterReg::C_Manufacturer.read(&mut *self.client, self.base)?.string())
+		MeterReg::C_Manufacturer.read(&mut *self.client, self.base)?.string()
 	}
 
 	/// Manufacturer-specific meter model (32 characters)
 	pub fn model(&mut self) -> Result<String, Error> {
-		Ok(MeterReg::C_Model.read(&mut *self.client, self.base)?.string())
+		MeterReg::C_Model.read(&mut *self.client, self.base)?.string()
 	}
 
 	/// Manufacturer-specific options, including the configured meter type (16 characters)
 	pub fn option(&mut self) -> Result<String, Error> {
-		Ok(MeterReg::C_Option.read(&mut *self.client, self.base)?.string())
+		MeterReg::C_Option.read(&mut *self.client, self.base)?.string()
 	}
 
 	/// Meter firmware version (16 characters)
 	pub fn version(&mut self) -> Result<String, Error> {
-		Ok(MeterReg::C_Version.read(&mut *self.client, self.base)?.string())
+		MeterReg::C_Version.read(&mut *self.client, self.base)?.string()
 	}
 
 	/// Manufacturer-assigned meter serial number (32 characters)
 	pub fn serial_number(&mut self) -> Result<String, Error> {
-		Ok(MeterReg::C_SerialNumber.read(&mut *self.client, self.base)?.string())
+		MeterReg::C_SerialNumber.read(&mut *self.client, self.base)?.string()
 	}
 
 	/// Modbus device address
