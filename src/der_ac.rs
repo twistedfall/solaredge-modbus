@@ -1,11 +1,11 @@
 use crate::error::Error;
 use crate::register::{EnergyCounter, Register, RegisterResponse, Scaled};
+use crate::tcp_client::PhaseCount;
 use crate::transport::Connection;
 
-/// Client for SunSpec model 701 (DER AC Measurement) slot in a SolarEdge inverter.
+/// Client for SunSpec model 701 (DER AC Measurement) found at a SolarEdge slot address
 ///
 /// Register layout: [SunSpec model 701].
-/// SolarEdge-specific implementation details: [SunSpec Implementation Technical Note].
 ///
 /// Obtain this client through [`crate::Slot::open`] or [`crate::TcpClient::open_slot`].
 ///
@@ -13,13 +13,22 @@ use crate::transport::Connection;
 /// Energy getters return [`EnergyCounter`] to preserve the exact integer and scale.
 ///
 /// [SunSpec model 701]: https://github.com/sunspec/models/blob/master/json/model_701.json
-/// [SunSpec Implementation Technical Note]: https://knowledge-center.solaredge.com/sites/kc/files/sunspec-implementation-technical-note.pdf
 pub struct DerAcClient<'a> {
 	client: Connection<'a>,
 	base: u16,
 }
 
 impl<'a> DerAcClient<'a> {
+	/// The DER's AC wiring type (single-phase, split-phase or three-phase)
+	pub fn ac_type(&mut self) -> Result<PhaseCount, Error> {
+		match DerAcReg::ACType.read(&mut *self.client, self.base)?.u16()? {
+			0 => Ok(PhaseCount::SinglePhase),
+			1 => Ok(PhaseCount::SplitPhase),
+			2 => Ok(PhaseCount::ThreePhase),
+			value => Err(Error::InvalidPhaseCountValue(value)),
+		}
+	}
+
 	// --- Status ---
 
 	/// DER operating state: 0 = off, 1 = on
@@ -395,6 +404,7 @@ impl<'a> DerAcClient<'a> {
 #[derive(Debug, Clone, Copy)]
 #[allow(non_camel_case_types)]
 enum DerAcReg {
+	ACType = 2,
 	/// DER operating state: 0 = off, 1 = on
 	St = 3,
 	/// Inverter state: 0 = off, 1 = sleeping, 2 = starting, 3 = running,
@@ -563,7 +573,8 @@ impl Register for DerAcReg {
 			| DerAcReg::TotVarhInjL3
 			| DerAcReg::TotVarhAbsL3 => 4,
 			DerAcReg::Alrm | DerAcReg::DERMode | DerAcReg::Hz | DerAcReg::ThrotSrc => 2,
-			DerAcReg::St
+			DerAcReg::ACType
+			| DerAcReg::St
 			| DerAcReg::InvSt
 			| DerAcReg::ConnSt
 			| DerAcReg::W

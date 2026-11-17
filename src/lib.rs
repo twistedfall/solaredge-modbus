@@ -52,6 +52,9 @@
 //! # Ok(())
 //! # }
 //! ```
+//!
+//! Model 701 is discovered when its header is at a probed slot address. Meter and DER getters
+//! return `Error::NotImplemented` for unavailable values or scale factors.
 
 pub use der_ac::DerAcClient;
 pub use error::Error;

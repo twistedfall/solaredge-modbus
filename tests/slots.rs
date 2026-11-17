@@ -3,6 +3,7 @@ use std::net::TcpListener;
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
+use solaredge_modbus::tcp_client::PhaseCount;
 use solaredge_modbus::{DerAcClient, EnergyCounter, Error, MeterClient, Slot, SlotNumber, TcpClient};
 
 /// Each script is served on exactly one TCP connection. Addresses and register counts
@@ -32,6 +33,18 @@ fn mock_server(responses: Vec<(u16, Vec<u16>)>) -> (u16, JoinHandle<()>) {
 		}
 	});
 	(port, server)
+}
+
+#[test]
+fn der_ac_type_decodes_the_wiring_enum() {
+	let replies = [0, 1, 2, 3, 0xffff].map(|value| (40123, vec![value]));
+	let (mut client, server) = der_client(replies.to_vec());
+	assert_eq!(client.ac_type().unwrap(), PhaseCount::SinglePhase);
+	assert_eq!(client.ac_type().unwrap(), PhaseCount::SplitPhase);
+	assert_eq!(client.ac_type().unwrap(), PhaseCount::ThreePhase);
+	assert!(matches!(client.ac_type(), Err(Error::InvalidPhaseCountValue(3))));
+	assert!(matches!(client.ac_type(), Err(Error::NotImplemented)));
+	server.join().unwrap();
 }
 
 fn open_der(port: u16, slot: SlotNumber) -> DerAcClient<'static> {

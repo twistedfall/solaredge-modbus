@@ -73,12 +73,11 @@ fn main() -> Result<(), solaredge_modbus::Error> {
 ```
 
 Slot addresses account for two- and three-unit Synergy inverters. Slot numbers follow
-register order, which may differ from the configured meter IDs. Meter measurements
-return `Error::NotImplemented` for unavailable values or scale factors; optional DER
-measurements return `None`.
-
-A meter energy counter that reads zero can represent either a valid zero reading
-or an unsupported or invalid accumulator.
+register order, which may differ from the configured meter IDs. Model 701 is
+discovered when its header is at a probed slot address. Meter and DER getters
+return `Error::NotImplemented` for unavailable values or scale factors. A meter
+energy counter that reads zero can represent either a valid zero reading or an
+unsupported or invalid accumulator.
 
 ## License
 
