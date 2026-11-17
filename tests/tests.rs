@@ -54,6 +54,9 @@ fn getters_report_unavailable_values_and_scales() {
 		(40093, vec![0, 0, 0]), // Zero and maximum are valid accumulator values.
 		(40093, vec![0xffff, 0xffff, (-1i16) as u16]),
 		(40093, vec![0, 1, 0x8000]), // Accumulator with unavailable scale.
+		(40083, vec![123, i16::MAX as u16]),
+		(40093, vec![0, 1, (-11i16) as u16]),
+		(40093, vec![0, 1, 256]), // Would become zero if narrowed before validation.
 	]);
 	assert!(matches!(client.model_id(), Err(Error::NotImplemented)));
 	assert!(matches!(client.phase_count(), Err(Error::NotImplemented)));
@@ -75,6 +78,9 @@ fn getters_report_unavailable_values_and_scales() {
 		}
 	);
 	assert!(matches!(client.energy_wh(), Err(Error::NotImplemented)));
+	assert!(matches!(client.ac_power(), Err(Error::InvalidScaleFactor(i16::MAX))));
+	assert!(matches!(client.energy_wh(), Err(Error::InvalidScaleFactor(-11))));
+	assert!(matches!(client.energy_wh(), Err(Error::InvalidScaleFactor(256))));
 	server.join().unwrap();
 }
 

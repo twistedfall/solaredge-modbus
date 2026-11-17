@@ -337,7 +337,7 @@ enum SunspecReg {
 	I_AC_PF_SF1 = 40092,
 	/// WattHours AC Lifetime Energy production
 	I_AC_Energy_WH = 40093,
-	/// Scale factor
+	/// Signed SunSpec WH_SF, despite the SolarEdge table's uint16 label
 	I_AC_Energy_WH_SF = 40095,
 	/// Amps DC Current value
 	I_DC_Current = 40096,

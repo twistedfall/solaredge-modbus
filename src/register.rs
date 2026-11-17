@@ -103,10 +103,16 @@ pub trait Scaled {
 
 impl<T: Into<f64>> Scaled for T {
 	fn scaled(self, scale: i16) -> Result<f64, Error> {
-		if scale == i16::MIN {
-			return Err(Error::NotImplemented);
-		}
+		let scale = decode_scale(scale)?;
 		Ok(self.into() * 10f64.powi(i32::from(scale)))
+	}
+}
+
+fn decode_scale(scale: i16) -> Result<i8, Error> {
+	match scale {
+		i16::MIN => Err(Error::NotImplemented),
+		-10..=10 => Ok(scale as i8),
+		_ => Err(Error::InvalidScaleFactor(scale)),
 	}
 }
 
@@ -119,15 +125,13 @@ impl<T: Into<f64>> Scaled for T {
 pub struct EnergyCounter {
 	/// The unscaled integer counter
 	pub value: u64,
-	/// The signed decimal exponent applied to the counter.
-	pub scale: i16,
+	/// The signed decimal exponent applied to the counter. Device readings use −10 through +10.
+	pub scale: i8,
 }
 
 impl EnergyCounter {
 	pub(crate) fn new(value: u64, scale: i16) -> Result<Self, Error> {
-		if scale == i16::MIN {
-			return Err(Error::NotImplemented);
-		}
+		let scale = decode_scale(scale)?;
 		Ok(Self { value, scale })
 	}
 
@@ -148,8 +152,7 @@ impl EnergyCounter {
 
 	/// Converts the counter to an approximate floating-point value
 	///
-	/// Integers above 2^53 and decimal fractions may lose precision. Extreme scales
-	/// can overflow to infinity or underflow to zero.
+	/// Integers above 2^53 and decimal fractions may lose precision.
 	pub fn as_f64(&self) -> f64 {
 		self.value as f64 * 10f64.powi(i32::from(self.scale))
 	}
@@ -191,6 +194,9 @@ mod tests {
 		assert_eq!(123u16.scaled(-1).unwrap(), 12.3);
 		assert_eq!((-123i16).scaled(-1).unwrap(), -12.3);
 		assert_eq!(123u32.scaled(2).unwrap(), 12300.0);
+		assert_eq!(1u16.scaled(-10).unwrap(), 1e-10);
+		assert_eq!(1u16.scaled(10).unwrap(), 1e10);
+		assert!(matches!(1u16.scaled(11), Err(Error::InvalidScaleFactor(11))));
 	}
 
 	#[test]
@@ -222,8 +228,8 @@ mod tests {
 			(u64::MAX / 10 + 1, 1, None),
 			(1, 19, Some(10_000_000_000_000_000_000)),
 			(1, 20, None),
-			(1, i16::MAX, None),
-			(0, i16::MAX, Some(0)),
+			(1, i8::MAX, None),
+			(0, i8::MAX, Some(0)),
 		];
 		for (value, scale, expected) in cases {
 			let counter = EnergyCounter { value, scale };
@@ -241,9 +247,9 @@ mod tests {
 			(90_071_992_547_409_930, -1, Some(9_007_199_254_740_993)),
 			(10_000_000_000_000_000_000, -19, Some(1)),
 			(u64::MAX, -20, None),
-			(1, i16::MIN, None),
+			(1, i8::MIN, None),
 			(0, -1, Some(0)),
-			(0, i16::MIN, Some(0)),
+			(0, i8::MIN, Some(0)),
 		];
 		for (value, scale, expected) in cases {
 			let counter = EnergyCounter { value, scale };
