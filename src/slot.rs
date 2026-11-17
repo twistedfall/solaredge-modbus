@@ -3,9 +3,10 @@ use modbus::{Client as _, tcp};
 use crate::der_ac::DerAcClient;
 use crate::error::Error;
 use crate::meter::MeterClient;
+use crate::synergy::{SYNERGY_BASE, synergy_payload_length};
 use crate::transport::{Connection, connect};
 
-const SLOT1_BASE: u16 = 40121;
+const SLOT1_BASE: u16 = SYNERGY_BASE;
 const SLOT_SPACING: u16 = 174;
 
 /// SolarEdge meter positions in register order. Enabled meters are packed into these
@@ -78,13 +79,7 @@ impl<'a> Slot<'a> {
 
 fn locate_slot(client: &mut tcp::Transport, slot: SlotNumber) -> Result<(u16, Option<[u16; 2]>), Error> {
 	let first_header = read_header(client, SLOT1_BASE)?;
-	let extension_size = match first_header {
-		// Synergy's model 160 precedes the meters. Its payload is 48 or 68
-		// registers, shifting every meter by 50 or 70 including the header.
-		Some([160, length @ (48 | 68)]) => length + 2,
-		Some([160, length]) => return Err(Error::InvalidModelLength { model_id: 160, length }),
-		_ => 0,
-	};
+	let extension_size = synergy_payload_length(first_header)?.map_or(0, |length| length + 2);
 	let base = SLOT1_BASE + extension_size + (slot as u16 - 1) * SLOT_SPACING;
 	let header = if base == SLOT1_BASE {
 		first_header
@@ -94,7 +89,7 @@ fn locate_slot(client: &mut tcp::Transport, slot: SlotNumber) -> Result<(u16, Op
 	Ok((base, header))
 }
 
-fn read_header(client: &mut tcp::Transport, base: u16) -> Result<Option<[u16; 2]>, Error> {
+pub(crate) fn read_header(client: &mut tcp::Transport, base: u16) -> Result<Option<[u16; 2]>, Error> {
 	match client.read_holding_registers(base, 2) {
 		Ok(registers) => Ok(Some([registers[0], registers[1]])),
 		Err(error) if is_empty_slot_error(&error) => Ok(None),

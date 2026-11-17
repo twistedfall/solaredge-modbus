@@ -315,6 +315,52 @@ fn synergy_extension_shifts_every_meter_position() {
 }
 
 #[test]
+fn synergy_exposes_unit_data_and_releases_the_inverter_session() {
+	for (length, count, unit_base) in [(48, 2, 40151), (68, 3, 40171)] {
+		let (port, server) = mock_server(vec![
+			(40121, vec![160, length]),
+			(40129, vec![count]),
+			(unit_base, vec![count - 1]),
+			(unit_base + 1, vec![0x55c3, 0xa900, 0, 0, 0, 0, 0, 0]),
+			(unit_base + 9, vec![321]),
+			(40123, vec![0xffff]),
+			(unit_base + 10, vec![840]),
+			(40124, vec![0]),
+			(unit_base + 11, vec![27]),
+			(40125, vec![2]),
+			(unit_base + 16, vec![(-10i16) as u16]),
+			(40083, vec![123, 0]),
+		]);
+		let mut inverter = TcpClient::new("127.0.0.1", port, 1).unwrap();
+		{
+			let mut synergy = inverter.open_synergy().unwrap().unwrap();
+			assert_eq!(synergy.model_id(), 160);
+			assert_eq!(synergy.model_length(), length);
+			assert_eq!(synergy.unit_count(), count);
+			assert!(synergy.unit(count).is_none());
+			let mut unit = synergy.unit(count - 1).unwrap();
+			assert_eq!(unit.id().unwrap(), count - 1);
+			assert_eq!(unit.id_string().unwrap(), "Ué");
+			assert_eq!(unit.dc_current().unwrap(), 32.1);
+			assert_eq!(unit.dc_voltage().unwrap(), 840.0);
+			assert_eq!(unit.dc_power().unwrap(), 2700.0);
+			assert_eq!(unit.temperature().unwrap(), -10);
+		}
+		assert_eq!(inverter.ac_power().unwrap(), 123.0);
+		server.join().unwrap();
+	}
+}
+
+#[test]
+fn synergy_checks_for_the_extension_and_validates_the_unit_count() {
+	let (port, server) = mock_server(vec![(40121, vec![1, 65]), (40121, vec![160, 48]), (40129, vec![3])]);
+	let mut inverter = TcpClient::new("127.0.0.1", port, 1).unwrap();
+	assert!(inverter.open_synergy().unwrap().is_none());
+	assert!(matches!(inverter.open_synergy(), Err(Error::InvalidSynergyUnitCount(3))));
+	server.join().unwrap();
+}
+
+#[test]
 fn one_connection_can_poll_the_inverter_empty_slots_meters_and_der_repeatedly() {
 	let mut script = Vec::new();
 	for _ in 0..2 {

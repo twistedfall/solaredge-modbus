@@ -53,7 +53,9 @@
 //! # }
 //! ```
 //!
-//! Model 701 is discovered when its header is at a probed slot address. Meter and DER getters
+//! Slot numbers follow register order and account for two- and three-unit Synergy
+//! inverters. Use `TcpClient::open_synergy` to read individual units. Model 701 is
+//! discovered when its header is at a probed slot address. Meter and DER getters
 //! return `Error::NotImplemented` for unavailable values or scale factors.
 
 pub use der_ac::DerAcClient;
@@ -61,6 +63,7 @@ pub use error::Error;
 pub use meter::MeterClient;
 pub use register::EnergyCounter;
 pub use slot::{Slot, SlotNumber};
+pub use synergy::{SynergyClient, SynergyUnit};
 pub use tcp_client::TcpClient;
 
 pub mod der_ac;
@@ -68,6 +71,7 @@ mod error;
 pub mod meter;
 mod register;
 pub mod slot;
+pub mod synergy;
 pub mod tcp_client;
 mod transport;
 #[cfg(feature = "discover")]

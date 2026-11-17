@@ -2,6 +2,7 @@ use modbus::tcp;
 
 use crate::error::Error;
 use crate::register::{EnergyCounter, Register, RegisterResponse, Scaled};
+use crate::synergy::SynergyClient;
 use crate::transport::Connection;
 use crate::{Slot, SlotNumber};
 
@@ -36,6 +37,11 @@ impl TcpClient {
 	/// the borrow, allowing inverter reads or another slot to use the same socket.
 	pub fn open_slot(&mut self, slot: SlotNumber) -> Result<Slot<'_>, Error> {
 		Slot::from_connection(Connection::Borrowed(&mut self.client), slot)
+	}
+
+	/// Borrow this session to read the Synergy extension, if model 160 is present
+	pub fn open_synergy(&mut self) -> Result<Option<SynergyClient<'_>>, Error> {
+		SynergyClient::from_connection(Connection::Borrowed(&mut self.client))
 	}
 
 	/// Value = "SunS" (0x53756e53). Uniquely identifies this as a SunSpec MODBUS Map

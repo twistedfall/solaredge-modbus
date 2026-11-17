@@ -17,6 +17,8 @@ pub enum Error {
 		length: u16,
 	},
 	InvalidPhaseCountValue(u16),
+	/// The reported Synergy unit count disagrees with the extension length
+	InvalidSynergyUnitCount(u16),
 	Modbus(modbus::Error),
 	Io(std::io::Error),
 	#[cfg(feature = "discover")]
@@ -34,6 +36,7 @@ impl fmt::Display for Error {
 			Self::Modbus(e) => write!(f, "Modbus error: {e}"),
 			Self::Io(e) => write!(f, "I/O error: {e}"),
 			Self::InvalidPhaseCountValue(val) => write!(f, "Invalid phase count value: {val}"),
+			Self::InvalidSynergyUnitCount(count) => write!(f, "Invalid Synergy unit count for the model length: {count}"),
 			#[cfg(feature = "discover")]
 			Self::Mdns(e) => write!(f, "mDNS error: {e}"),
 		}
