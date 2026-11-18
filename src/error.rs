@@ -2,7 +2,7 @@ use std::fmt;
 
 #[derive(Debug)]
 pub enum Error {
-	/// The device reports that the requested register value or its scale factor is not implemented.
+	/// The device reports that the requested register value or its scale factor is not implemented
 	NotImplemented,
 	InvalidPhaseCountValue(u16),
 	Modbus(modbus::Error),

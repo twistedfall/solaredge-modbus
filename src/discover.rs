@@ -21,7 +21,7 @@ pub struct SolaredgeHostInfo {
 }
 
 impl SolaredgeHostInfo {
-	/// Returns the first IP address if available or hostname otherwise.
+	/// Returns the first IP address if available or hostname otherwise
 	pub fn address(&self) -> Cow<'_, str> {
 		self
 			.addresses
@@ -61,7 +61,7 @@ fn record_host(hosts: &mut HashMap<String, SolaredgeHostInfo>, info: ResolvedSer
 	}
 }
 
-/// Perform mDNS discovery and return the Solaredge Inverters found on the local network.
+/// Perform mDNS discovery and return the Solaredge Inverters found on the local network
 ///
 /// Due to the unpredictable nature of mDNS, you need to supply the `timeout` argument to specify how long should the call wait
 /// for the DNS results. If you know how many inverters there are on the LAN, specify that value in `max_hosts` so that the function
