@@ -7,14 +7,16 @@
 
 [Support the project](https://github.com/sponsors/twistedfall) | [Documentation](https://docs.rs/solaredge-modbus)
 
-
 ## Usage
 
 Run:
+
 ```shell
 cargo add solaredge-modbus
 ```
+
 Or add to your Cargo.toml:
+
 ```toml
 [dependencies]
 solaredge-modbus = "0.2.0"
@@ -26,8 +28,8 @@ Enables access to the SolarEdge equipment over the local network via the
 [Modbus protocol](https://knowledge-center.solaredge.com/sites/kc/files/sunspec-implementation-technical-note.pdf)
 (solar panels, inverters, meters) with the nice typed Rust interface.
 
-At the moment only the TCP transport is supported, as this is the only way I can test it, but I'm open for contributions to
-add support for serial or other transports.
+At the moment only the TCP transport is supported, as this is the only way I can test it, but I'm open for contributions
+to add support for serial or other transports.
 
 Modbus TCP might need to be enabled first, see for example
 [this guide](https://github.com/binsentsu/home-assistant-solaredge-modbus#enabling-modbus-tcp-on-solaredge-inverter).
@@ -44,16 +46,20 @@ use solaredge_modbus::{TcpClient, discover_with_mdns};
 use std::time::Duration;
 
 async fn run() -> Result<(), Box<dyn std::error::Error>> {
-   let hosts = discover_with_mdns(Duration::from_secs(3), 1).await?;
-   let host_info = hosts.into_iter().next().ok_or("No host found")?;
-   let mut client = TcpClient::new_from_host_info(&host_info)?;
-   let lifetime_energy = client.energy_wh()?;
-   Ok(())
+    let hosts = discover_with_mdns(Duration::from_secs(3), 1).await?;
+    let host_info = hosts.into_iter().next().ok_or("No host found")?;
+    let mut client = TcpClient::new_from_host_info(&host_info)?;
+    let lifetime_energy = client.energy_wh()?;
+    Ok(())
 }
 ```
 
-Meter slots can borrow the inverter's connection, allowing all measurements to use
-one Modbus TCP session:
+The inverter uses three numbered Modbus slots to share readings from built-in
+or connected meters. For example, a connected grid meter can show how much
+power you're drawing from the grid or sending back to it.
+
+Use `TcpClient::open_slot` to read slot and inverter measurements over the same
+Modbus TCP session.
 
 ```rust
 use solaredge_modbus::{Slot, SlotNumber, TcpClient};
@@ -71,13 +77,6 @@ fn main() -> Result<(), solaredge_modbus::Error> {
     Ok(())
 }
 ```
-
-Slot addresses account for two- and three-unit Synergy inverters. Slot numbers follow
-register order, which may differ from the configured meter IDs. Use `TcpClient::open_synergy`
-to read individual Synergy units. Model 701 is discovered when its header is at a
-probed slot address. Meter and DER getters return `Error::NotImplemented` for
-unavailable values or scale factors. A meter energy counter that reads zero can
-represent either a valid zero reading or an unsupported or invalid accumulator.
 
 ## License
 
